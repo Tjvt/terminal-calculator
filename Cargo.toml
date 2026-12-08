@@ -1,0 +1,10 @@
+[package]
+name = "Calc"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+astro-float = "0.9.6"
+num-bigint = "0.5.1"
+num-traits = "0.2.19"
+rustyline = "19.0.0"
