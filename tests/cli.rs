@@ -2,11 +2,11 @@
 //! prüfen die Ausgabe. (Ohne Terminal liest rustyline einfach Zeile für Zeile.)
 
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
-/// Startet den Rechner, sendet `input` und liefert die Ausgabe-Zeilen ohne Prompt.
-fn run(input: &str) -> Vec<String> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_Calc"))
+fn invoke(args: &[&str], input: &str) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_calc"))
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -18,7 +18,12 @@ fn run(input: &str) -> Vec<String> {
         .unwrap()
         .write_all(input.as_bytes())
         .unwrap();
-    let output = child.wait_with_output().unwrap();
+    child.wait_with_output().unwrap()
+}
+
+/// Liefert die Ausgabezeilen des interaktiven Modus ohne Prompt.
+fn run(input: &str) -> Vec<String> {
+    let output = invoke(&[], input);
     assert!(
         output.status.success(),
         "Programm ist abgestürzt: {output:?}"
@@ -101,4 +106,87 @@ fn precision_command_changes_output() {
     let out = run("precision 5\npi\nprecision 30\npi\n");
     assert!(out.contains(&"= 3.1416".to_string()));
     assert!(out.contains(&"= 3.14159265358979323846264338328".to_string()));
+}
+
+#[test]
+fn single_expression_outputs_only_the_number() {
+    for (args, expected) in [
+        (&["2^10"][..], &b"1024\n"[..]),
+        (&["--", "-2^2"][..], &b"-4\n"[..]),
+        (
+            &["2^200"][..],
+            &b"1606938044258990275541962092341162602522202993782792835301376\n"[..],
+        ),
+    ] {
+        let output = invoke(args, "");
+        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(output.stdout, expected);
+        assert!(output.stderr.is_empty());
+    }
+}
+
+#[test]
+fn expression_errors_use_stderr() {
+    for expression in ["10 / 0", "2 +", "", "exit", "history", "clear"] {
+        let output = invoke(&[expression], "");
+        assert_eq!(output.status.code(), Some(1), "{expression}");
+        assert!(output.stdout.is_empty());
+        assert!(output.stderr.starts_with(b"Fehler: "));
+    }
+}
+
+#[test]
+fn invalid_arguments_use_exit_code_two() {
+    for args in [
+        &["--unknown"][..],
+        &["--"][..],
+        &["2+2", "3+3"][..],
+        &["--stdin", "2+2"][..],
+    ] {
+        let output = invoke(args, "");
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+        assert!(
+            output
+                .stderr
+                .windows(b"Aufruf: calc".len())
+                .any(|part| part == b"Aufruf: calc")
+        );
+    }
+}
+
+#[test]
+fn stdin_keeps_variables_and_ans_and_skips_blank_lines() {
+    let output = invoke(&["--stdin"], "x = 5\n  \r\nx^2\r\nans + 1");
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"5\n25\n26\n");
+    assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn stdin_stops_at_first_error_and_reports_its_line() {
+    let output = invoke(&["--stdin"], "2+2\n\n1/0\n9+9\n");
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.stdout, b"4\n");
+    assert_eq!(
+        output.stderr,
+        "Fehler: Zeile 3: Division durch null\n".as_bytes()
+    );
+}
+
+#[test]
+fn help_and_version_are_successful() {
+    let help = invoke(&["--help"], "");
+    assert_eq!(help.status.code(), Some(0));
+    assert!(help.stdout.starts_with(b"Aufruf: calc"));
+    assert!(String::from_utf8(help.stdout).unwrap().contains("--stdin"));
+    assert!(help.stderr.is_empty());
+
+    let version = invoke(&["--version"], "");
+    assert_eq!(version.status.code(), Some(0));
+    assert_eq!(
+        version.stdout,
+        concat!("calc ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
+    );
+    assert!(version.stderr.is_empty());
 }

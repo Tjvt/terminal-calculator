@@ -1,4 +1,5 @@
 mod calculator;
+mod cli;
 mod commands;
 mod constants;
 mod error;
@@ -17,6 +18,7 @@ use rustyline::hint::Hinter;
 use rustyline::history::DefaultHistory;
 use rustyline::validate::Validator;
 use rustyline::{CompletionType, Config, Context, Editor, Helper};
+use std::process::ExitCode;
 
 /// Hilfsobjekt für rustyline: liefert Vorschläge für die Tab-Taste.
 #[derive(Default)]
@@ -84,7 +86,7 @@ impl Highlighter for CalcHelper {}
 impl Validator for CalcHelper {}
 impl Helper for CalcHelper {}
 
-fn run() -> rustyline::Result<()> {
+fn run_interactive() -> rustyline::Result<()> {
     let config = Config::builder()
         .completion_type(CompletionType::List)
         .build();
@@ -122,24 +124,35 @@ fn run() -> rustyline::Result<()> {
                 println!("Auf Wiedersehen!");
                 break;
             }
-            Err(error) => {
-                println!("Eingabefehler: {error}");
-                break;
-            }
+            Err(error) => return Err(error),
         }
     }
     Ok(())
 }
 
-fn main() {
+fn main() -> ExitCode {
+    let mode = match cli::Mode::parse(std::env::args_os().skip(1)) {
+        Ok(mode) => mode,
+        Err(error) => {
+            eprintln!("Fehler: {error}\n{}", cli::USAGE);
+            return ExitCode::from(2);
+        }
+    };
+
     let handle = std::thread::Builder::new()
         .stack_size(256 * 1024 * 1024)
-        .spawn(run)
-        .expect("Thread konnte nicht gestartet werden");
+        .spawn(move || match mode {
+            cli::Mode::Interactive => run_interactive().map_err(|error| error.to_string()),
+            mode => cli::run(mode),
+        });
 
-    match handle.join() {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => eprintln!("Fehler: {error}"),
-        Err(_) => eprintln!("Interner Fehler im Taschenrechner"),
+    match handle {
+        Ok(handle) => match handle.join() {
+            Ok(Ok(())) => return ExitCode::SUCCESS,
+            Ok(Err(error)) => eprintln!("Fehler: {error}"),
+            Err(_) => eprintln!("Interner Fehler im Taschenrechner"),
+        },
+        Err(error) => eprintln!("Rechner konnte nicht gestartet werden: {error}"),
     }
+    ExitCode::FAILURE
 }

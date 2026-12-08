@@ -3,6 +3,10 @@ name = "Calc"
 version = "0.1.0"
 edition = "2024"
 
+[[bin]]
+name = "calc"
+path = "src/main.rs"
+
 [dependencies]
 astro-float = "0.9.6"
 num-bigint = "0.5.1"

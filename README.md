@@ -26,6 +26,42 @@ cargo run --release --locked
 Mit `help` siehst du die verfügbaren Funktionen und Befehle. Mit `exit` oder
 Strg+D beendest du den Rechner.
 
+## In Skripten verwenden
+
+Mit einer aktuellen stabilen Rust-Toolchain lässt sich `calc` direkt aus diesem
+Repository installieren.
+
+```bash
+cargo install --locked --git https://github.com/Tjvt/terminal-calculator --bin calc
+```
+
+```bash
+calc                          # Interaktive Sitzung
+calc '2^10'                   # 1024
+calc -- '-2^2'                # -4
+printf '%s\n' 'x = 5' 'x^2' 'ans + 1' | calc --stdin
+# 5
+# 25
+# 26
+```
+
+In Skripten steht auf der Standardausgabe pro erfolgreichem Ausdruck genau eine
+Zahl. Fehlermeldungen gehen an die Standardfehlerausgabe. Die Skriptmodi rechnen
+im Bogenmaß mit 50 signifikanten Stellen. Ausdrücke und Zuweisungen sind erlaubt.
+Befehle wie `history` gehören zur interaktiven Sitzung.
+
+`--stdin` überspringt Leerzeilen und verwendet für alle Berechnungen dieselbe
+Sitzung. Beim ersten Fehler nennt der Rechner die Eingabezeile und bricht ab.
+Bereits ausgegebene Ergebnisse bleiben erhalten.
+
+| Exit-Code | Bedeutung |
+|---|---|
+| `0` | Erfolg |
+| `1` | Fehler im Ausdruck, bei der Berechnung oder bei Ein-/Ausgabe |
+| `2` | Ungültige Aufrufargumente |
+
+`calc --help` zeigt die Aufrufsyntax an. `calc --version` gibt die Programmversion aus.
+
 ## Operatoren
 
 | Operator | Bedeutung | Beispiel |
